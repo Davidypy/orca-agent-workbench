@@ -9,6 +9,7 @@
 
   const FALLBACK_AGENTS = [
     { id: 'antigravity', name: 'Antigravity', isDefault: true },
+    { id: 'dsh', name: 'DeepSeek Harness', isDefault: false },
     { id: 'codex', name: 'Codex', isDefault: false },
     { id: 'claude', name: 'Claude', isDefault: false }
   ];
@@ -233,7 +234,7 @@
     if (a.includes('antigravity') || a.includes('gemini')) return 'agent-gemini';
     if (a.includes('claude')) return 'agent-claude';
     if (a.includes('codex')) return 'agent-codex';
-    if (a.includes('opencode')) return 'agent-opencode';
+    if (a.includes('opencode') || a === 'dsh' || a.includes('deepseek')) return 'agent-opencode';
     return 'agent-other';
   }
 
@@ -257,6 +258,13 @@
         { id: 'gemini-4-neon', label: 'Gemini 4 Neon', efforts: ['low', 'medium', 'high', 'xhigh'] },
         { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', efforts: ['low', 'medium', 'high'] },
         { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', efforts: ['low', 'medium', 'high', 'xhigh'] }
+      ];
+    }
+    if (agent === 'dsh') {
+      return [
+        { id: '["deepseek-official","deepseek-flash"]', label: 'DeepSeek-V4.1-Flash', efforts: ['off', 'low', 'high', 'max'] },
+        { id: '["deepseek-official","deepseek-v4-pro"]', label: 'DeepSeek-V4-Pro', efforts: ['off', 'low', 'high', 'max'] },
+        { id: '["deepseek-official","deepseek-v4-flash"]', label: 'deepseek-v4-flash', efforts: ['off', 'low', 'high', 'max'] }
       ];
     }
     return [];
@@ -310,22 +318,25 @@
 
     return {
       balanced: [
-        { id: 'complex', label: '复杂任务 / 架构复核', agent: primary, model: primaryPro, effort: effOf(primary, 'high'), enabled: true },
-        { id: 'backend', label: '核心开发 / 工程实现', agent: coder, model: coderPro, effort: effOf(coder, 'high'), enabled: true },
-        { id: 'medium', label: '局部实现 / 单元测试', agent: liteAgent, model: litePro, effort: 'auto', enabled: true },
-        { id: 'light', label: '普通检索 / 机械修改', agent: liteAgent, model: liteFast, effort: 'auto', enabled: true }
+        { id: 'complex', label: '复杂任务 / 架构复核', agent: 'antigravity', model: 'gemini-4-neon', effort: 'low', enabled: true },
+        { id: 'backend', label: '核心开发 / 工程实现', agent: 'antigravity', model: 'gemini-4-neon', effort: 'high', enabled: true },
+        { id: 'medium', label: '局部实现 / 单元测试', agent: 'antigravity', model: 'gemini-4-neon', effort: 'low', enabled: true },
+        { id: 'light', label: '普通检索 / 机械修改', agent: 'dsh', model: '["deepseek-official","deepseek-flash"]', effort: 'auto', enabled: true },
+        { id: 'video', label: '视频生成', agent: 'antigravity', model: 'gemini-4-neon', effort: 'medium', enabled: true }
       ],
       turbo: [
-        { id: 'complex', label: '复杂任务 / 架构复核', agent: primary, model: primaryPro, effort: effOf(primary, 'high'), enabled: true },
-        { id: 'backend', label: '核心开发 / 工程实现', agent: coder, model: coderPro, effort: effOf(coder, 'xhigh'), enabled: true },
-        { id: 'medium', label: '局部实现 / 单元测试', agent: primary, model: primaryPro, effort: effOf(primary, 'medium'), enabled: true },
-        { id: 'light', label: '普通检索 / 机械修改', agent: liteAgent, model: litePro, effort: 'auto', enabled: true }
+        { id: 'complex', label: '复杂任务 / 架构复核', agent: 'antigravity', model: 'gemini-4-carbon', effort: 'medium', enabled: true },
+        { id: 'backend', label: '核心开发 / 工程实现', agent: 'antigravity', model: 'gemini-4-carbon', effort: 'high', enabled: true },
+        { id: 'medium', label: '局部实现 / 单元测试', agent: 'antigravity', model: 'gemini-4-neon', effort: 'medium', enabled: true },
+        { id: 'light', label: '普通检索 / 机械修改', agent: 'dsh', model: '["deepseek-official","deepseek-v4-pro"]', effort: 'auto', enabled: true },
+        { id: 'video', label: '视频生成', agent: 'antigravity', model: 'gemini-4-carbon', effort: 'high', enabled: true }
       ],
       economy: [
         { id: 'complex', label: '复杂任务 / 架构复核', agent: liteAgent, model: litePro, effort: 'auto', enabled: true },
         { id: 'backend', label: '核心开发 / 工程实现', agent: coder, model: coderPro, effort: effOf(coder, 'medium'), enabled: true },
         { id: 'medium', label: '局部实现 / 单元测试', agent: liteAgent, model: liteFast, effort: 'auto', enabled: true },
-        { id: 'light', label: '普通检索 / 机械修改', agent: liteAgent, model: liteFast, effort: 'auto', enabled: true }
+        { id: 'light', label: '普通检索 / 机械修改', agent: liteAgent, model: liteFast, effort: 'auto', enabled: true },
+        { id: 'video', label: '视频生成', agent: 'antigravity', model: 'gemini-4-neon', effort: 'low', enabled: true }
       ]
     };
   }

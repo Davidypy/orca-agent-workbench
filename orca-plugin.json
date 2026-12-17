@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-workbench",
   "name": "Agent工作台",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "自动探测本机 Agent 与真实可用模型；集成多 Agent 任务拆分、挂载提示词、Skill 管家（跨端扫描/全端补齐/GitHub 与本地导入/版本检测）以及本地规则库，一键复制为可直接粘贴到会话的指令。",
   "author": {
     "name": "Davidypy",

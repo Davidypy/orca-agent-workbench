@@ -686,50 +686,47 @@ function normalizeKickoffModes(raw: unknown, legacyDeepBrief?: boolean): Kickoff
   return cleaned
 }
 
-async function makeAdaptiveDefault(): Promise<RoutingConfig> {
-  const env = await detectHostEnv()
+function buildPresetRoles(env: HostEnvInfo, presetId: 'balanced' | 'turbo' | 'economy'): RoleRoute[] {
+  if (presetId === 'balanced') {
+    return [
+      { id: 'complex', label: '复杂任务 / 架构复核', agent: 'antigravity', model: 'gemini-4-neon', effort: 'low', enabled: true },
+      { id: 'backend', label: '核心开发 / 工程实现', agent: 'antigravity', model: 'gemini-4-neon', effort: 'high', enabled: true },
+      { id: 'medium', label: '局部实现 / 单元测试', agent: 'antigravity', model: 'gemini-4-neon', effort: 'low', enabled: true },
+      { id: 'light', label: '普通检索 / 机械修改', agent: 'dsh', model: '["deepseek-official","deepseek-flash"]', effort: 'auto', enabled: true },
+      { id: 'video', label: '视频生成', agent: 'antigravity', model: 'gemini-4-neon', effort: 'medium', enabled: true }
+    ]
+  }
+  if (presetId === 'turbo') {
+    return [
+      { id: 'complex', label: '复杂任务 / 架构复核', agent: 'antigravity', model: 'gemini-4-carbon', effort: 'medium', enabled: true },
+      { id: 'backend', label: '核心开发 / 工程实现', agent: 'antigravity', model: 'gemini-4-carbon', effort: 'high', enabled: true },
+      { id: 'medium', label: '局部实现 / 单元测试', agent: 'antigravity', model: 'gemini-4-neon', effort: 'medium', enabled: true },
+      { id: 'light', label: '普通检索 / 机械修改', agent: 'dsh', model: '["deepseek-official","deepseek-v4-pro"]', effort: 'auto', enabled: true },
+      { id: 'video', label: '视频生成', agent: 'antigravity', model: 'gemini-4-carbon', effort: 'high', enabled: true }
+    ]
+  }
   const ids = env.agents.map((a) => a.id)
   const primary = env.agents.find((a) => a.isDefault)?.id || ids[0] || 'antigravity'
   const coder = ids.includes('codex') ? 'codex' : ids.includes('claude') ? 'claude' : primary
   const liteAgent = ids.includes('opencode') ? 'opencode' : ids.includes('dsh') ? 'dsh' : primary
-
-  const roles: RoleRoute[] = [
-    {
-      id: 'complex',
-      label: '复杂任务 / 架构复核',
-      agent: primary,
-      model: pickConcreteModel(env, primary, 'pro') || 'gemini-4-neon',
-      effort: primary === 'opencode' ? 'auto' : 'high',
-      enabled: true
-    },
-    {
-      id: 'backend',
-      label: '核心开发 / 工程实现',
-      agent: coder,
-      model: pickConcreteModel(env, coder, 'pro') || 'gpt-5',
-      effort: coder === 'opencode' ? 'auto' : 'high',
-      enabled: true
-    },
-    {
-      id: 'medium',
-      label: '局部实现 / 单元测试',
-      agent: liteAgent,
-      model: pickConcreteModel(env, liteAgent, 'pro') || pickConcreteModel(env, primary, 'pro'),
-      effort: 'auto',
-      enabled: true
-    },
-    {
-      id: 'light',
-      label: '普通检索 / 机械修改',
-      agent: liteAgent,
-      model: pickConcreteModel(env, liteAgent, 'fast') || pickConcreteModel(env, primary, 'fast'),
-      effort: 'auto',
-      enabled: true
-    }
+  const primaryPro = pickConcreteModel(env, primary, 'pro') || 'gemini-4-neon'
+  const primaryFast = pickConcreteModel(env, primary, 'fast') || primaryPro
+  const coderPro = pickConcreteModel(env, coder, 'pro') || 'gpt-5'
+  const litePro = pickConcreteModel(env, liteAgent, 'pro') || primaryPro
+  const liteFast = pickConcreteModel(env, liteAgent, 'fast') || primaryFast
+  return [
+    { id: 'complex', label: '复杂任务 / 架构复核', agent: liteAgent, model: litePro, effort: 'auto', enabled: true },
+    { id: 'backend', label: '核心开发 / 工程实现', agent: coder, model: coderPro, effort: coder === 'opencode' ? 'auto' : 'medium', enabled: true },
+    { id: 'medium', label: '局部实现 / 单元测试', agent: liteAgent, model: liteFast, effort: 'auto', enabled: true },
+    { id: 'light', label: '普通检索 / 机械修改', agent: liteAgent, model: liteFast, effort: 'auto', enabled: true },
+    { id: 'video', label: '视频生成', agent: 'antigravity', model: 'gemini-4-neon', effort: 'low', enabled: true }
   ]
+}
 
+async function makeAdaptiveDefault(): Promise<RoutingConfig> {
+  const env = await detectHostEnv()
   return {
-    roles,
+    roles: buildPresetRoles(env, 'balanced'),
     presetId: 'balanced',
     deepBrief: false,
     kickoffModes: normalizeKickoffModes([], false),
@@ -744,13 +741,25 @@ async function loadConfig(orca: OrcaWorkerApi): Promise<RoutingConfig> {
     const raw = savedRaw as RoutingConfig
     const kickoffModes = normalizeKickoffModes(raw.kickoffModes, raw.deepBrief)
     const deepBrief = kickoffModes.some((m) => m.id === DEFAULT_DEEP_ASK_ID && m.enabled)
-    return {
-      roles: normalizeRoles(raw.roles, env),
-      presetId: typeof raw.presetId === 'string' ? raw.presetId : 'custom',
+    const presetId = typeof raw.presetId === 'string' ? raw.presetId : 'custom'
+    let roles = normalizeRoles(raw.roles, env)
+    let migrated = false
+    // 兼容 1.0.0 旧版预设：若仍使用内置预设且尚未包含视频生成角色，自动平滑升级为新版预设
+    if ((presetId === 'balanced' || presetId === 'turbo' || presetId === 'economy') && !roles.some((r) => r.id === 'video')) {
+      roles = buildPresetRoles(env, presetId)
+      migrated = true
+    }
+    const cfg: RoutingConfig = {
+      roles,
+      presetId,
       deepBrief,
       kickoffModes,
-      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
+      updatedAt: migrated ? new Date().toISOString() : (typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString())
     }
+    if (migrated) {
+      await orca.storage.set(STORAGE_KEY, cfg)
+    }
+    return cfg
   }
   const def = await makeAdaptiveDefault()
   await orca.storage.set(STORAGE_KEY, def)
